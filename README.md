@@ -10,6 +10,18 @@ Built as a B.Tech cybersecurity project at TKR College of Engineering & Technolo
 
 **Stack:** Java 17 · Spring Boot 3.3 · Spring Security · Neo4j 5 · Thymeleaf · Cytoscape.js · Chart.js · Leaflet · Maven · Docker Compose
 
+## Application showcase
+
+> Both screenshots were captured in synthetic demonstration mode. The displayed events, indicators and correlations illustrate the interface, not observed real-world attacks.
+
+### Dashboard
+
+![HoneyGraph dashboard showing activity trends, sensor health and correlation findings](docs/screenshots/dashboard.webp)
+
+### Correlation Explorer
+
+![HoneyGraph correlation explorer showing session relationships and supporting behavioural evidence](docs/screenshots/correlation-explorer.webp)
+
 ## What it does
 
 | Capability | Implementation |
@@ -156,7 +168,7 @@ Full instructions: [run guide](docs/RUN_GUIDE.md).
 | Campaigns | Potentially related session groups and supporting signals |
 | Dataset Imports / Processing Jobs | Data provenance and asynchronous processing |
 
-Dashboard screenshots are not yet included. Any future screenshots should use synthetic or sanitized data.
+
 
 ## APIs
 
