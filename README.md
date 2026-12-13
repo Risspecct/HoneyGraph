@@ -1,89 +1,60 @@
-# HoneyGraph: Graph-Based Threat Intelligence Platform for Distributed Honeypot Networks
+# HoneyGraph
 
-B.Tech project · Cybersecurity · Dept. of CSE, TKR College of Engineering & Technology · **Batch D12**
-Rishik Garg · Vasam Sandeep · Rathnavath Devender
+**Graph-based threat intelligence for distributed honeypot networks.**
 
-Base paper: M. Rabzelj et al., *Cyberattack Graph Modeling for Visual Analytics*, IEEE Access, 2023 (DOI 10.1109/ACCESS.2023.3304640).
+HoneyGraph turns honeypot telemetry into an interconnected attack graph and an investigation console. Instead of reviewing isolated log entries, analysts can explore shared infrastructure, compare session behaviour, identify unusual similarities and investigate potentially related activity across sensors.
 
-HoneyGraph collects attack sessions from distributed honeypots, splits each attack into **entities (nodes)** and
-**actions (edges)**, and merges them into one **global attack graph** stored in Neo4j. Graph analytics then
-surface recurring attackers, botnets, malware distribution infrastructure and coordinated campaigns. Analysts
-explore the results in a web console.
+Built as a B.Tech cybersecurity project at TKR College of Engineering & Technology (Batch D12).
 
----
+**Stack:** Java 17 · Spring Boot 3.3 · Spring Security · Neo4j 5 · Thymeleaf · Cytoscape.js · Chart.js · Leaflet · Maven · Docker Compose
 
-## Quick start
+## What it does
 
-Full step-by-step instructions: [docs/RUN_GUIDE.md](docs/RUN_GUIDE.md).
-
-Requirements: **Java 17+**. The bundled Maven wrapper downloads Maven.
-
-```powershell
-$env:HONEYGRAPH_ADMIN_PASSWORD   = "choose-one"
-$env:HONEYGRAPH_ANALYST_PASSWORD = "choose-one"
-.\mvnw.cmd spring-boot:run
-```
-
-Open **http://localhost:8080** and sign in as `admin` or `analyst`. If you set no password, a random one is
-written to `data/initial-credentials.txt` at every start.
-
-New users can sign up at **/register** as analysts by default. Only roles and password hashes are saved in
-`users.json` in the data directory. Admin self-registration is disabled by default in all deployment modes.
-Before exposing the app to others, set `HONEYGRAPH_REGISTRATION=false` to disable public sign-up entirely.
-Only set `HONEYGRAPH_ADMIN_REGISTRATION=true` for an isolated demo: anyone who can reach the app could
-then create an admin account and delete all data. Changing this setting does not revoke existing accounts.
-
-The platform starts **empty**. Upload a Cowrie JSONL file (`.gz` is fine) under **Dataset Imports**, then
-open the **Correlation Explorer**. For a demo with labelled synthetic traffic also set
-`$env:HONEYGRAPH_SIMULATOR = "true"` (use a separate `HONEYGRAPH_DATA_DIR`).
-For large datasets build with `.\mvnw.cmd package` and run `java -Xmx3g -jar target/honeygraph-1.0.0.jar`.
-
-### With Neo4j
-Copy `.env.example` to `.env`, fill it in, then run `docker compose up --build`.
-Neo4j support has not yet been run against a live server: see [docs/VALIDATION.md](docs/VALIDATION.md).
-
-| `HONEYGRAPH_STORAGE` | Behaviour |
+| Capability | Implementation |
 |---|---|
-| `AUTO` (default) | Neo4j if reachable, otherwise files in `data/` |
-| `NEO4J` | require Neo4j |
-| `FILE` | files only |
-| `MEMORY` | nothing survives a restart |
-
-File and Neo4j storage do not migrate into each other.
-
-## Behavioural correlation
-
-Cowrie JSONL, session reconstruction, behavioural features, candidates, evidence-rarity scoring, then
-`(:Session)-[:CORRELATED_WITH]->(:Session)`. See [docs/SCORING_MODEL.md](docs/SCORING_MODEL.md) and
-[docs/VALIDATION.md](docs/VALIDATION.md). This is separate from the weighted Jaccard similarity of attacker
-graph neighbourhoods (`/api/v1/analytics/similar/{ip}`).
-
-| Endpoint | Purpose |
-|---|---|
-| `POST /api/v1/datasets/import`, `GET /api/v1/datasets` | upload and history |
-| `GET /api/v1/jobs`, `GET /api/v1/jobs/{id}`, `POST /api/v1/jobs/{id}/retry` | background jobs |
-| `GET /api/v1/sessions/search`, `/sessions/{id}/behavior`, `/timeline`, `/correlations` | sessions |
-| `GET /api/v1/correlations`, `/{id}`, `/{id}/export`, `/graph`, `/summary`, `/model`, `/validation` | correlations |
-| `POST /api/v1/correlations/analyze`, `GET /api/v1/candidates` | re-analysis, candidates |
-| `GET /api/v1/campaigns`, `/{id}` | groups of potentially related sessions |
-| `GET /api/v1/iocs`, `/iocs/csv`, `/iocs/stix` | indicators (synthetic excluded unless requested) |
-
----
+| Distributed ingestion | Authenticated sensor API, normalized JSON events and Cowrie session ingestion |
+| Dataset processing | Streaming Cowrie JSONL / gzip imports, session reconstruction, background jobs and duplicate handling |
+| Knowledge graph | Attack entities, sessions and typed relationships; in-memory queries with Neo4j or file persistence |
+| Behavioural correlation | Indexed candidate generation, sequence/set similarity and empirical evidence-rarity scoring |
+| Threat analytics | PageRank, Louvain clustering, weighted Jaccard, shortest paths and actor risk scoring |
+| Investigation console | Dashboard, graph explorer, sessions, correlation evidence, candidate campaign groups and alerts |
+| Intelligence export | IOC, CSV, STIX and GEXF exports; real and synthetic evidence kept distinguishable |
+| Access control | Analyst/admin roles, BCrypt account hashes, sensor API keys and credential fingerprints |
 
 ## Architecture
 
+```mermaid
+flowchart TD
+    subgraph Sources[Telemetry sources]
+        A[Distributed Cowrie sensors]
+        B[Other sensors sending normalized JSON]
+        C[Cowrie JSONL or gzip datasets]
+        D[Synthetic demo generator]
+    end
+    A --> E[Authenticated ingestion API]
+    B --> E
+    C --> F[Dataset import and background jobs]
+    D --> G[Normalization and session processing]
+    E --> G
+    F --> G
+    subgraph Core[Spring Boot application]
+        G --> H[Entity and relationship graph]
+        G --> I[Session behavioural features]
+        I --> J[Candidate generation and evidence scoring]
+        J --> K[Potential campaign groups]
+        H --> L[Graph analytics and alerts]
+        H --> M[Storage abstraction]
+        J --> M
+        K --> N[REST APIs and SSE]
+        L --> N
+    end
+    M <--> O[(Neo4j)]
+    M <--> P[(File storage)]
+    M <--> Q[Memory mode]
+    N --> R[Thymeleaf investigation console]
 ```
- Distributed sensors          Processing pipeline (Spring Boot)          Storage            Presentation
- ┌───────────────┐  HTTPS   ┌──────────────────────────────────────┐   ┌──────────┐   ┌──────────────────┐
- │ Cowrie SSH    │─────────▶│ Ingest API (X-Sensor-Key)            │   │  Neo4j   │   │ Landing page     │
- │ Dionaea SMB   │  JSON    │ Cowrie adapter → Normaliser          │──▶│ (durable)│   │ Dashboard + map  │
- │ Glastopf web  │          │ ATT&CK mapper → Kill-chain stages    │   └────┬─────┘   │ Graph explorer   │
- │ Redis / MySQL │          │ Decompose → merge into global graph  │        │         │ Actors/Campaigns │
- │ Conpot ICS    │          │ Correlation alert engine             │◀───────┘         │ Attack browser   │
- └───────────────┘          │ Analytics: PageRank, Louvain,        │──── REST + SSE ─▶│ STIX/CSV/GEXF    │
-                            │ Jaccard similarity, BFS, risk model  │                  └──────────────────┘
-                            └──────────────────────────────────────┘
-```
+
+Neo4j, file and memory modes are alternative storage backends, not simultaneous database replicas. Cowrie has dedicated parsing support; other sensor types must supply the normalized event format. The repository is the analysis platform, not a bundled deployment of every honeypot framework.
 
 ### Graph model
 Nodes: `IP`, `HONEYPOT`, `SERVICE`, `TECHNIQUE` (MITRE ATT&CK), `MALWARE`, `URL`, `COUNTRY`, `ASN`, `CREDENTIAL`
@@ -101,11 +72,101 @@ Relationships: `ATTACKED`, `TARGETED`, `EXPOSES`, `USED_TECHNIQUE`, `DOWNLOADED`
 | Risk model (activity, spread, tactics, payloads, credentials, recency) | 0–100 actor score |
 | Rule-based ATT&CK mapping (20 techniques) | TTPs and Cyber Kill Chain stage per session |
 
-### Correlation alerts
-`COMPROMISE`, `MALWARE_CAMPAIGN` (3+ / 10+ distributors), `MULTI_SENSOR` (3+ / 5+ honeypots), `PERSISTENCE`,
-`NEW_MALWARE`, `BRUTE_FORCE`. Alerts are pushed live to the console over Server-Sent Events.
+## Behavioural correlation
 
----
+1. Reconstruct sessions using sensor identity and session ID, including late-arriving events.
+2. Generate candidate pairs with an inverted index over HASSH, file hashes, commands and download URLs; suppress overly common candidate signals.
+3. Compare command/event sequences (LCS), sets (Jaccard), client fingerprints and login outcomes. Missing features remain non-comparable.
+4. Estimate how unusual each agreement is against sampled non-candidate pairs. Combine the strongest evidence per feature family and classify pairs by empirical significance thresholds.
+5. Preserve qualifying links as `(:Session)-[:CORRELATED_WITH]->(:Session)` in Neo4j mode and cluster high/medium links into potential campaign groups.
+
+The score measures unusual shared behaviour, not the probability of a shared attacker. Campaign groups are investigative leads, not confirmed attribution. The model is an explainable statistical approach, not a trained GAT or knowledge graph completion system.
+
+See [scoring methodology](docs/SCORING_MODEL.md) for feature definitions, calibration, threshold choices and limitations.
+
+## Evaluation snapshot
+
+| Check | Outcome |
+|---|---|
+| Automated Maven suite (13 Dec 2026) | 30 passed, 0 failures, 0 errors, 0 skipped |
+| Historical Cowrie datasets | Import, session reconstruction and correlation processing exercised |
+| Two-sensor live ingestion and Neo4j restart | Reported successful in prior manual checks; raw logs not archived here |
+| Artificial load run (earlier development) | 2.07 million events, 295,000 sessions, 233,380 candidates; not an accuracy benchmark |
+| Original research benchmark | Not reproduced |
+
+See [validation record](docs/VALIDATION.md) for dataset metrics, evidence provenance and remaining verification work. No real-world precision or recall, production scalability or confirmed attack attribution is claimed.
+
+## Quick start
+
+Requirements: JDK 17+, internet access for the Maven wrapper and browser libraries. No database is required for the file-backed demo.
+
+```powershell
+$env:SERVER_ADDRESS = "127.0.0.1"
+$env:HONEYGRAPH_STORAGE = "FILE"
+$env:HONEYGRAPH_DATA_DIR = "data-demo"
+$env:HONEYGRAPH_SIMULATOR = "true"
+$env:HONEYGRAPH_REGISTRATION = "false"
+.\mvnw.cmd spring-boot:run
+```
+
+Open [http://localhost:8080](http://localhost:8080). If passwords are not configured, the generated `admin` and `analyst` credentials are written to `data-demo/initial-credentials.txt` and change on each start.
+
+For real data, use a fresh PowerShell window, a separate data directory (`data`), and keep `HONEYGRAPH_SIMULATOR=false`. Upload a Cowrie JSONL or gzip file through **Dataset Imports**, monitor **Processing Jobs**, then open **Correlation Explorer**.
+
+### Neo4j mode
+
+Copy `.env.example` to `.env`, fill in the required passwords, disable public registration for shared deployments, and run:
+
+```sh
+docker compose up --build
+```
+
+The app is served at `localhost:8080`; Neo4j Browser is at `localhost:7474`. Full application image build validation is still outstanding; see the validation record.
+
+| `HONEYGRAPH_STORAGE` | Behaviour |
+|---|---|
+| `AUTO` (default) | Neo4j if reachable, otherwise files in `data/` |
+| `NEO4J` | require Neo4j |
+| `FILE` | files only |
+| `MEMORY` | nothing survives a restart |
+
+File and Neo4j storage do not migrate into each other.
+
+### Run tests
+
+```powershell
+.\mvnw.cmd clean test
+```
+
+On Linux/macOS use `sh ./mvnw clean test`.
+
+Full instructions: [run guide](docs/RUN_GUIDE.md).
+
+## Investigation views
+
+| View | What to explore |
+|---|---|
+| Dashboard | Activity, severity, geographic distribution and alerts |
+| Graph Explorer | Entity neighbourhoods, paths and relationships |
+| Correlation Explorer | Pair-level evidence, similarity and confidence category |
+| Campaigns | Potentially related session groups and supporting signals |
+| Dataset Imports / Processing Jobs | Data provenance and asynchronous processing |
+
+Dashboard screenshots are not yet included. Any future screenshots should use synthetic or sanitized data.
+
+## APIs
+
+Interactive API documentation: `/swagger-ui.html`.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/datasets/import`, `GET /api/v1/datasets` | upload and history |
+| `GET /api/v1/jobs`, `GET /api/v1/jobs/{id}`, `POST /api/v1/jobs/{id}/retry` | background jobs |
+| `GET /api/v1/sessions/search`, `/sessions/{id}/behavior`, `/timeline`, `/correlations` | sessions |
+| `GET /api/v1/correlations`, `/{id}`, `/{id}/export`, `/graph`, `/summary`, `/model`, `/validation` | correlations |
+| `POST /api/v1/correlations/analyze`, `GET /api/v1/candidates` | re-analysis, candidates |
+| `GET /api/v1/campaigns`, `/{id}` | groups of potentially related sessions |
+| `GET /api/v1/iocs`, `/iocs/csv`, `/iocs/stix` | indicators (synthetic excluded unless requested) |
 
 ## Connecting a real honeypot
 
@@ -121,7 +182,7 @@ curl -X POST http://localhost:8080/api/v1/ingest/events \
 Cowrie events can be posted as a JSON array to `/api/v1/ingest/cowrie?sensorId=<id>`; send all events of a
 session together. After live ingestion, run correlation from **Processing Jobs**. API: **/swagger-ui.html**.
 
-## Configuration
+## Configuration and security
 
 `HONEYGRAPH_ADMIN_PASSWORD`, `HONEYGRAPH_ANALYST_PASSWORD`, `HONEYGRAPH_SENSOR_KEY`,
 `HONEYGRAPH_REGISTRATION`, `HONEYGRAPH_ADMIN_REGISTRATION`, `HONEYGRAPH_SENSOR_AUTO_REGISTER`, `HONEYGRAPH_CREDENTIAL_PEPPER`, `HONEYGRAPH_SIMULATOR`,
@@ -133,7 +194,9 @@ through `chpasswd` or `passwd` pipes. Other text in attacker commands or URLs is
 import keeps the uploaded raw file in `data/uploads/` for retry; delete it if you will not retry. A database
 created by the previous version may contain plaintext passwords: start with an empty one. Serve over HTTPS.
 
----
+Admin self-registration is disabled by default; analyst registration remains enabled unless explicitly disabled. Set `HONEYGRAPH_REGISTRATION=false` before sharing an instance. Only opt into admin self-registration for an isolated demo. Existing accounts are not revoked by changing this setting.
+
+Run honeypots in isolated environments, keep secrets and raw telemetry out of version control, and use HTTPS for remote access. HoneyGraph is a research prototype, not a replacement for an enterprise SIEM or IDS/IPS.
 
 ## Project layout
 
@@ -154,7 +217,18 @@ src/main/resources
 └── static/       CSS design system, JS (Cytoscape.js, Chart.js, Leaflet)
 ```
 
-Tests: `mvnw test` covers the correlation pipeline, graph algorithms, API security and an import-and-restart run.
+## Documentation
 
-> The simulator produces **synthetic** data for demonstration. IP addresses and hashes it generates do not
-> describe real activity.
+| Document | Contents |
+|---|---|
+| [Run guide](docs/RUN_GUIDE.md) | Setup, demo, real datasets and Neo4j |
+| [Scoring model](docs/SCORING_MODEL.md) | Correlation methodology and limitations |
+| [Validation record](docs/VALIDATION.md) | Test results, evidence status and reproduction checklist |
+
+## Research and credits
+
+HoneyGraph applies graph representation and explainable behavioural correlation to distributed honeypot telemetry. The existing project documentation cites M. Rabzelj et al., *Cyberattack Graph Modeling for Visual Analytics*, IEEE Access (2023), DOI `10.1109/ACCESS.2023.3304640`, as implementation background. The academic project also draws on honeypot taxonomy, cyber deception and cybersecurity knowledge graph research. Research references and benchmark provenance require a final bibliography review before publication.
+
+Developed by **Rishik Garg, Vasam Sandeep and Rathnavath Devender**.
+
+Academic research prototype. Simulator-generated IP addresses, hashes and events are synthetic, not evidence of real attacks.

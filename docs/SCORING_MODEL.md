@@ -11,7 +11,7 @@
    is neither agreement nor disagreement.
 
 ## Scoring
-There is no labelled ground truth. Fitting weights to "candidate vs non-candidate" would be circular, because
+There is no independently labelled real-world ground truth for the evaluation of this model. Fitting weights to "candidate vs non-candidate" would be circular, because
 candidates are *selected* on HASSH, hashes, commands and URLs. So the model only measures **how unusual the
 shared behaviour is among unrelated pairs** (the u-probability idea of Fellegi-Sunter record linkage).
 
@@ -34,7 +34,7 @@ The feature families and the three significance levels were chosen, not learned.
 
 ## Limitations
 * A correlation is **not** proof of a common attacker.
-* No precision or recall can be claimed without labelled data. To measure them, hand-label a sample of pairs
+* No real-world precision or recall can be claimed without independently labelled real-world data. Controlled scenarios do not establish generalization. To measure real-world performance, hand-label a sample of pairs
   from each category and from the rejected candidates.
 * Weights reflect how often unrelated pairs agree on a *feature*, not how rare the particular shared *value*
   is. A rare HASSH counts the same as a more common one.

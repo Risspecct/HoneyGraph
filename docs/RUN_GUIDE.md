@@ -118,8 +118,8 @@ The app reads it at startup when started from the project folder. It is listed i
 
 ## 7. Optional: run with Neo4j using Docker
 
-> This path has **not yet been tested** against a live Neo4j server (see [VALIDATION.md](VALIDATION.md)).
-> The steps above do not need it.
+> A separate live Neo4j smoke check was reported successful during development. The full application Docker image build and reproducible integration evidence remain outstanding (see [VALIDATION.md](VALIDATION.md)).
+> The steps above do not require Neo4j.
 
 1. Start Docker Desktop.
 2. Stop any HoneyGraph server already using port 8080.
