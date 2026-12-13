@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong · HoneyGraph</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/base.css">
+</head>
+<body>
+  <main style="min-height:100vh; display:grid; place-content:center; text-align:center; padding:24px">
+    <h1><span th:text="${status}">Error</span> <span th:text="${error}"></span></h1>
+    <p class="muted" style="margin:12px 0 20px">The page could not be shown.</p>
+    <p><a href="/">Back to home</a> · <a href="/login">Sign in</a></p>
+  </main>
+</body>
+</html>

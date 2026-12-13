@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Threat Actors')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+    <main class="page">
+      <div class="page-head">
+        <div>
+          <h1>Threat Actors</h1>
+          <p>Recurring attackers seen across the honeynet, scored by activity, reach, tactics and payloads.</p>
+        </div>
+        <div class="head-actions">
+          <a class="btn" href="/api/v1/iocs/csv?minRisk=50"><i data-lucide="file-down"></i>Block-list (risk ≥ 50)</a>
+        </div>
+      </div>
+
+      <section class="grid cols-4" id="level-cards"></section>
+
+      <div class="card">
+        <div class="card-head" style="flex-wrap:wrap">
+          <div class="toolbar">
+            <input class="input" id="q" placeholder="Filter by IP, country or network…" style="min-width:260px">
+            <select class="select" id="level">
+              <option value="">All risk levels</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option>
+            </select>
+            <select class="select" id="sort">
+              <option value="risk">Sort by risk</option><option value="sessions">Sort by sessions</option>
+              <option value="honeypots">Sort by sensors hit</option><option value="recent">Most recent</option>
+            </select>
+          </div>
+          <span class="hint" id="count">–</span>
+        </div>
+        <div class="card-body flush">
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr>
+                <th>Attacker</th><th>Network</th><th>Risk</th><th class="num">Sessions</th><th class="num">Sensors</th>
+                <th class="num">Payloads</th><th class="num">TTPs</th><th>Campaign</th><th>Last seen</th>
+              </tr></thead>
+              <tbody id="rows"><tr><td colspan="9"><div class="skeleton" style="height:120px"></div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+(function () {
+  const { api, num, esc, timeAgo, flag, riskCell, sevBadge, ipLink } = HG;
+  const $ = (id) => document.getElementById(id);
+  let timer;
+
+  async function load() {
+    const q = new URLSearchParams({ sort: $('sort').value, limit: 500 });
+    if ($('q').value.trim()) q.set('q', $('q').value.trim());
+    if ($('level').value) q.set('level', $('level').value);
+    const rows = await api('/api/v1/actors?' + q);
+    $('count').textContent = `${num(rows.length)} attackers`;
+    $('rows').innerHTML = rows.map((a) => `
+      <tr class="clickable" onclick="location.href='/app/actors/${encodeURIComponent(a.ip)}'">
+        <td><span class="flag">${flag(a.countryCode)}</span> ${ipLink(a.ip)}<div class="small muted">${esc(a.country)}</div></td>
+        <td><div class="truncate" style="max-width:200px">${esc(a.asnOrg || '–')}</div><div class="small muted">${esc(a.asn || '')}</div></td>
+        <td>${riskCell(a.risk)}</td>
+        <td class="num">${num(a.sessions)}</td>
+        <td class="num">${a.honeypots}</td>
+        <td class="num">${a.malware ? `<b style="color:var(--danger)">${a.malware}</b>` : '0'}</td>
+        <td class="num">${a.techniques}</td>
+        <td>${a.community ? `<a class="tag" href="/app/graph?community=${a.community}" onclick="event.stopPropagation()">C-${String(a.community).padStart(2, '0')}</a>` : '<span class="muted">–</span>'}</td>
+        <td class="nowrap muted" data-ago="${a.lastSeen}">${timeAgo(a.lastSeen)}</td>
+      </tr>`).join('') || '<tr><td colspan="9" class="empty">No attackers match the filter</td></tr>';
+  }
+
+  async function levels() {
+    const all = await api('/api/v1/actors?limit=1000');
+    const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
+    all.forEach((a) => counts[a.level]++);
+    const desc = { CRITICAL: 'Compromised sensors and deployed payloads', HIGH: 'Exploitation or persistence attempts', MEDIUM: 'Credential brute force', LOW: 'Scanning & reconnaissance' };
+    $('level-cards').innerHTML = Object.entries(counts).map(([k, v]) => `
+      <button class="card kpi" style="text-align:left;cursor:pointer" data-level="${k}">
+        <div class="kpi-label">${sevBadge(k)}</div>
+        <div class="kpi-value">${num(v)}</div>
+        <div class="kpi-foot">${desc[k]}</div>
+      </button>`).join('');
+    $('level-cards').querySelectorAll('[data-level]').forEach((b) => b.onclick = () => { $('level').value = b.dataset.level; load(); });
+  }
+
+  $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+  $('level').onchange = $('sort').onchange = load;
+  levels(); load();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · HoneyGraph</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=Overpass:wght@600;700&family=Source+Code+Pro:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/auth.css">
+</head>
+<body>
+  <aside class="side">
+    <a class="brand" href="/"><img src="/img/logo.svg" alt="">HoneyGraph</a>
+    <div>
+      <h2>Every attacker leaves a trail. <span>Follow the graph.</span></h2>
+      <p>Sign in to investigate correlated attacks captured by the distributed honeypot network.</p>
+      <ul>
+        <li><i data-lucide="waypoints"></i>Interactive Neo4j attack graph</li>
+        <li><i data-lucide="git-merge"></i>Explainable session correlation</li>
+        <li><i data-lucide="route"></i>Cyber Kill Chain attack replay</li>
+        <li><i data-lucide="share-2"></i>STIX 2.1 threat intelligence sharing</li>
+      </ul>
+    </div>
+    <div class="foot">TKR College of Engineering &amp; Technology · CSE · Batch D12</div>
+  </aside>
+
+  <main class="form-wrap">
+    <form class="form" th:action="@{/login}" method="post">
+      <h1>Welcome back</h1>
+      <p class="sub">Sign in to the analyst console.</p>
+      <div class="msg err" th:if="${param.error}">Incorrect username or password.</div>
+      <div class="msg ok" th:if="${param.logout}">You have been signed out.</div>
+      <div class="msg ok" th:if="${param.registered}">Account created. Sign in with your new username and password.</div>
+      <div class="msg err" th:if="${param.expired}">The page had expired. Please sign in again.</div>
+      <div class="field">
+        <label class="label" for="username">Username</label>
+        <input class="input" id="username" name="username" autocomplete="username" required autofocus>
+      </div>
+      <div class="field">
+        <label class="label" for="password">Password</label>
+        <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-primary btn-lg" type="submit" style="width:100%">Sign in</button>
+      <div class="signup" th:if="${registrationEnabled}">
+        <p class="small">New here? Create an account:</p>
+        <div class="signup-actions">
+          <a class="btn" href="/register?role=analyst"><i data-lucide="user-plus"></i>Sign up as Analyst</a>
+          <a class="btn" href="/register?role=admin" th:if="${adminRegistrationEnabled}"><i data-lucide="shield-plus"></i>Sign up as Admin</a>
+        </div>
+      </div>
+      <p class="muted small" style="margin-top:18px">The <code>admin</code> and <code>analyst</code> accounts are set up by the
+        operator. If no password was set, a generated one is in <code>initial-credentials.txt</code> in the application's data directory.</p>
+      <a class="back" href="/">← Back to home</a>
+    </form>
+  </main>
+  <script src="https://unpkg.com/lucide@0.441.0/dist/umd/lucide.min.js"></script>
+  <script>
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>

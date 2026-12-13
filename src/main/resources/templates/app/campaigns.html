@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Campaigns &amp; Communities')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+    <main class="page">
+      <div class="banner warn"><i data-lucide="triangle-alert"></i><span class="grow">These are groups of <b>potentially related</b> activity found by clustering. They are <b>not</b> confirmed attacker campaigns.</span></div>
+      <div class="page-head">
+        <div class="segmented" id="view" role="tablist">
+          <button class="active" data-view="sessions">Session groups (behaviour)</button>
+          <button data-view="attackers">Attacker communities (shared entities)</button>
+        </div>
+        <div class="toolbar">
+          <select class="select" id="f-scope" aria-label="Data"><option value="REAL">Real data</option><option value="SYNTHETIC">Synthetic data</option></select>
+          <span class="badge" id="summary">–</span>
+        </div>
+      </div>
+      <p class="small muted" id="explain"></p>
+      <section class="grid cols-3" id="groups"></section>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+(function () {
+  const { api, num, esc, dateTime, riskColor, shortId } = HG;
+  const $ = (id) => document.getElementById(id);
+  let view = 'sessions';
+
+  const indicators = (title, list, render) => list && list.length ? `<div><span class="label">${title}</span><div class="camp-meta">${list.slice(0, 5).map(render || ((i) =>
+    `<span class="tag" title="${esc(i.value)} (${i.sessions} sessions)">${esc(i.value.length > 34 ? i.value.slice(0, 32) + '…' : i.value)} · ${i.sessions}</span>`)).join('')}</div></div>` : '';
+
+  function sessionGroup(g) {
+    return `<article class="card camp-card">
+      <div style="display:flex;justify-content:space-between;gap:8px"><h3>${esc(g.label)}</h3><span class="badge badge-amber">mean score ${g.meanScore.toFixed(2)}</span></div>
+      <div class="stat-row">
+        <div><b>${num(g.sessionCount)}</b><span>sessions</span></div>
+        <div><b>${num(g.sourceIps.length)}${g.sourceIps.length === 50 ? '+' : ''}</b><span>source IPs</span></div>
+        <div><b>${num(g.highCorrelations)} / ${num(g.correlations)}</b><span>high / all links</span></div>
+      </div>
+      <div class="small muted">${dateTime(g.firstSeen)} – ${dateTime(g.lastSeen)}</div>
+      ${indicators('Infrastructure: source IPs', g.sourceIps)}
+      ${indicators('Honeypots', g.honeypots)}
+      ${indicators('Destinations', g.destinations)}
+      ${indicators('HASSH', g.hassh)}
+      ${indicators('File hashes', g.fileHashes)}
+      ${indicators('Download URLs', g.downloadUrls)}
+      ${indicators('Common commands', g.commands)}
+      ${indicators('ATT&amp;CK techniques', g.techniques)}
+      <div><span class="label">Supporting evidence</span><ul class="small" style="margin:0;padding-left:16px;color:var(--text-2)">${g.evidence.slice(0, 6).map((e) => `<li class="break">${esc(e)}</li>`).join('')}</ul></div>
+      <div style="display:flex;gap:6px;margin-top:auto">
+        <a class="btn btn-sm btn-primary" href="/app/correlations?session=${encodeURIComponent(g.sessionIds[0])}">Explore correlations</a>
+        <a class="btn btn-sm" href="/app/sessions?id=${encodeURIComponent(g.sessionIds[0])}">Open ${esc(shortId(g.sessionIds[0]))}</a>
+      </div>
+    </article>`;
+  }
+
+  function community(x) {
+    return `<article class="card camp-card">
+      <div style="display:flex;justify-content:space-between;gap:8px"><h3>${esc(x.name)}</h3><span class="badge" style="color:${riskColor(x.avgRisk)}">avg risk ${x.avgRisk}</span></div>
+      <div class="stat-row">
+        <div><b>${num(x.size)}</b><span>attacker IPs</span></div>
+        <div><b>${num(x.sessions)}</b><span>sessions</span></div>
+        <div><b>${num(x.honeypots.length)}</b><span>sensors hit</span></div>
+      </div>
+      <div class="small muted">${dateTime(x.firstSeen)} – ${dateTime(x.lastSeen)}</div>
+      ${x.malware.length ? `<div><span class="label">Shared files</span><div class="camp-meta">${x.malware.map((m) => `<span class="tag">${esc(m)}</span>`).join('')}</div></div>` : ''}
+      ${x.urls.length ? `<div><span class="label">Download infrastructure</span><div class="camp-meta">${x.urls.slice(0, 4).map((u) => `<span class="tag break">${esc(u)}</span>`).join('')}</div></div>` : ''}
+      ${x.techniques.length ? `<div><span class="label">Techniques</span><div class="camp-meta">${x.techniques.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div></div>` : ''}
+      <div><span class="label">Members</span><div class="members">${x.members.slice(0, 18).map((m) => `<a class="tag" href="/app/actors/${encodeURIComponent(m)}">${esc(m)}</a>`).join('')}${x.members.length > 18 ? `<span class="small muted">+${x.members.length - 18} more</span>` : ''}</div></div>
+      <a class="btn btn-sm" style="margin-top:auto" href="/app/graph?community=${x.id}">View in Entity Graph</a>
+    </article>`;
+  }
+
+  async function load() {
+    $('groups').innerHTML = '<div class="card skeleton" style="height:240px"></div><div class="card skeleton" style="height:240px"></div><div class="card skeleton" style="height:240px"></div>';
+    $('f-scope').hidden = view !== 'sessions';
+    const empty = (text) => `<div class="card empty" style="grid-column:1/-1"><strong>No groups</strong>${text}</div>`;
+    try {
+      if (view === 'sessions') {
+        const r = await api('/api/v1/campaigns?limit=60&scope=' + $('f-scope').value);
+        $('summary').textContent = `${num(r.count)} groups`;
+        $('explain').textContent = 'Sessions linked by high and medium behavioural correlations, grouped with Louvain community detection weighted by evidence.';
+        $('groups').innerHTML = r.groups.map(sessionGroup).join('') || empty('Import data and run a correlation analysis first.');
+      } else {
+        const c = await api('/api/v1/analytics/communities');
+        $('summary').textContent = `${num(c.count)} communities · modularity ${c.modularity}`;
+        $('explain').textContent = 'Attacker IPs linked by shared files, download URLs, rare credentials or networks. This view covers the whole entity graph (real and synthetic) and does not use behavioural correlation.';
+        $('groups').innerHTML = c.communities.slice(0, 60).map(community).join('') || empty('No attackers share entities yet.');
+      }
+    } catch (e) {
+      $('groups').innerHTML = `<div class="card empty" style="grid-column:1/-1"><strong>Could not load groups</strong>${esc(e.message)}</div>`;
+    }
+  }
+
+  $('view').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-view]');
+    if (!b) return;
+    view = b.dataset.view;
+    $('view').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+    load();
+  });
+  $('f-scope').addEventListener('change', load);
+  api('/api/v1/correlations/summary').then((s) => { $('f-scope').value = s.scope; load(); });
+})();
+</script>
+</body>
+</html>

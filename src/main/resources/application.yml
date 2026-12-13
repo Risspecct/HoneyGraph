@@ -1,0 +1,99 @@
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,application/javascript,application/xml
+
+spring:
+  application:
+    name: honeygraph
+  # secrets can be kept in a local, uncommitted file: config/secrets.properties
+  config:
+    import: optional:file:./config/secrets.properties
+  threads:
+    virtual:
+      enabled: false
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: always
+  neo4j:
+    uri: ${NEO4J_URI:bolt://localhost:7687}
+    authentication:
+      username: ${NEO4J_USERNAME:neo4j}
+      password: ${NEO4J_PASSWORD:}
+    pool:
+      connection-acquisition-timeout: 5s
+  servlet:
+    multipart:
+      max-file-size: ${HONEYGRAPH_MAX_UPLOAD:2GB}
+      max-request-size: ${HONEYGRAPH_MAX_UPLOAD:2GB}
+      file-size-threshold: 1MB
+  thymeleaf:
+    cache: false
+  mvc:
+    async:
+      request-timeout: -1
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+# No secret has a default value. See README, "Configuration".
+honeygraph:
+  storage:
+    # AUTO = Neo4j if reachable, otherwise files in data-dir
+    # NEO4J = require Neo4j, FILE = never use Neo4j, MEMORY = keep nothing across restarts
+    mode: ${HONEYGRAPH_STORAGE:AUTO}
+    data-dir: ${HONEYGRAPH_DATA_DIR:data}
+  sensor:
+    api-key: ${HONEYGRAPH_SENSOR_KEY:}
+    auto-register: ${HONEYGRAPH_SENSOR_AUTO_REGISTER:false}
+  simulator:
+    # synthetic data: keep off wherever real data is analysed
+    enabled: ${HONEYGRAPH_SIMULATOR:false}
+    auto-start: ${HONEYGRAPH_SIMULATOR_AUTO_START:true}
+    interval-ms: 2500
+    backfill-sessions: 1200
+  users:
+    admin-password: ${HONEYGRAPH_ADMIN_PASSWORD:}
+    analyst-password: ${HONEYGRAPH_ANALYST_PASSWORD:}
+    # anyone who can reach the app can create an account; set false to turn sign-up off
+    registration: ${HONEYGRAPH_REGISTRATION:true}
+    # ...including an admin account, which can delete all data; set false to allow analyst sign-up only
+    admin-registration: ${HONEYGRAPH_ADMIN_REGISTRATION:true}
+  security:
+    credential-pepper: ${HONEYGRAPH_CREDENTIAL_PEPPER:}
+  correlation:
+    max-feature-frequency: 100
+    max-candidate-pairs: 2000000
+    baseline-pairs: 50000
+    seed: 42
+    # significance levels against the unrelated-pair baseline (see docs/SCORING_MODEL.md)
+    high-p-value: 0.001
+    medium-p-value: 0.01
+    low-p-value: 0.05
+    # true also treats terminal-log hashes (cowrie.log.*) as file hashes, as the earlier backend did
+    include-tty-log-hashes: false
+  imports:
+    register-sensors: true
+    max-events-per-session: 20000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    neo4j:
+      enabled: false
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  level:
+    org.neo4j.driver: WARN

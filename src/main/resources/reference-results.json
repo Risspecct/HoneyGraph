@@ -1,0 +1,20 @@
+{
+  "description": "Results of the earlier backend on 2025-06-27-events.json. Reference values for comparison only: they are not used by the scoring model.",
+  "rawEventsApprox": 1700000,
+  "sessions": 295108,
+  "uniqueCandidatePairs": 49717,
+  "totalPossiblePairs": 43544218278,
+  "signalPairsBeforeDedup": { "HASSH": 42572, "FILE_HASH": 8063, "COMMAND": 6743, "DOWNLOAD_URL": 19 },
+  "featureMeans": {
+    "COMMAND": { "candidate": 0.574, "baseline": 0.315 },
+    "FILE_HASH": { "candidate": 0.626, "baseline": 0.313 },
+    "HASSH": { "candidate": 0.977, "baseline": 0.266 },
+    "EVENT": { "candidate": 0.912, "baseline": 0.764 },
+    "CLIENT_VERSION": { "candidate": 0.949, "baseline": 0.633 },
+    "LOGIN_BEHAVIOR": { "candidate": 0.856, "baseline": 0.659 },
+    "DESTINATION_IP": { "candidate": 0.583, "baseline": 0.542 },
+    "DESTINATION_PORT": { "candidate": 0.959, "baseline": 0.990 }
+  },
+  "candidateTemporalMedianSeconds": 7434,
+  "baselineTemporalMedianSeconds": 16340
+}

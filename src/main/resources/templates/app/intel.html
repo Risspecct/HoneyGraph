@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('ATT&amp;CK &amp; Integrations')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+    <main class="page">
+      <div class="page-head">
+        <p>ATT&amp;CK coverage, graph exports and the read-only Cypher console. Indicator exports are under <a href="/app/iocs">Indicators of Compromise</a>.</p>
+        <div class="head-actions">
+          <a class="btn" href="/api/v1/graph/export?format=gexf&limit=300"><i data-lucide="download"></i>GEXF (Gephi)</a>
+          <a class="btn" href="/api/v1/graph/export?format=json&limit=300"><i data-lucide="braces"></i>Graph JSON</a>
+        </div>
+      </div>
+
+      <section class="card" id="matrix">
+        <div class="card-head"><h3><i data-lucide="grid-3x3"></i>MITRE ATT&amp;CK coverage</h3><span class="hint">bar = share of attackers using the technique</span></div>
+        <div class="card-body"><div class="matrix" id="matrix-body"></div></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3><i data-lucide="database"></i>Cypher console</h3>
+          <span class="badge" th:classappend="${engine == 'Neo4j'} ? 'status-ONLINE' : 'status-IDLE'" th:text="${engine == 'Neo4j'} ? 'Neo4j connected' : 'Neo4j not connected'">status</span></div>
+        <div class="card-body" style="display:grid;gap:12px">
+          <div th:if="${engine != 'Neo4j'}" class="small muted">Neo4j is not connected, so Cypher queries are unavailable. Start Neo4j and restart the application.</div>
+          <div class="toolbar" id="samples"></div>
+          <textarea class="input" id="cypher" rows="4" spellcheck="false">MATCH (ip:IP)-[d:DOWNLOADED]->(m:MALWARE)-[:HOSTED_ON]->(u:URL)
+RETURN u.label AS server, count(DISTINCT ip) AS attackers, collect(DISTINCT m.label)[0..3] AS samples
+ORDER BY attackers DESC LIMIT 10</textarea>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn btn-primary" id="run" th:disabled="${engine != 'Neo4j'}"><i data-lucide="play"></i>Run read-only query</button>
+            <span class="small muted" id="cy-meta"></span>
+          </div>
+          <div class="table-wrap" id="cy-result"></div>
+        </div>
+      </section>
+
+      <section class="card" sec:authorize="hasRole('ADMIN')">
+        <div class="card-head"><h3><i data-lucide="shield"></i>Administration</h3><span class="hint">admin only</span></div>
+        <div class="card-body" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <p class="small muted" style="flex:1;min-width:240px">Permanently delete all sessions, the entity graph, correlations, alerts and import history.</p>
+          <button class="btn btn-danger" id="reset"><i data-lucide="trash-2"></i>Delete all data</button>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+(function () {
+  const { api, post, num, esc, toast } = HG;
+  const $ = (id) => document.getElementById(id);
+  const SAMPLES = {
+    'Distribution servers': $('cypher').value,
+    'Session correlations': 'MATCH (a:Session)-[c:CORRELATED_WITH]->(b:Session)\nRETURN a.id AS first, b.id AS second, c.score AS score, c.category AS category, c.evidence AS evidence\nORDER BY c.evidenceBits DESC LIMIT 20',
+    'Multi-sensor attackers': 'MATCH (ip:IP)-[:ATTACKED]->(h:HONEYPOT)\nWITH ip, count(h) AS sensors WHERE sensors >= 3\nRETURN ip.label AS attacker, ip.p_country AS country, sensors ORDER BY sensors DESC LIMIT 15',
+    'Shared credentials': 'MATCH (a:IP)-[:TRIED_CREDENTIAL]->(c:CREDENTIAL)<-[:TRIED_CREDENTIAL]-(b:IP)\nWHERE a.id < b.id\nRETURN c.label AS credential, count(*) AS pairs ORDER BY pairs DESC LIMIT 10',
+    'Kill-chain sessions': 'MATCH (ip:IP)-[:LAUNCHED]->(s:AttackSession)-[:AGAINST]->(h:HONEYPOT)\nWHERE s.severity = "CRITICAL"\nRETURN s.id AS session, ip.label AS attacker, h.label AS honeypot ORDER BY s.ts DESC LIMIT 10',
+    'Path between IPs': 'MATCH (a:IP), (b:IP) WHERE a <> b\nWITH a, b LIMIT 200\nMATCH p = shortestPath((a)-[*..4]-(b))\nWHERE none(n IN nodes(p) WHERE n:COUNTRY OR n:SERVICE)\nRETURN a.label AS from, b.label AS to, length(p) AS hops LIMIT 10'
+  };
+  $('samples').innerHTML = Object.keys(SAMPLES).map((k) => `<span class="chip" data-s="${esc(k)}">${esc(k)}</span>`).join('');
+  $('samples').onclick = (e) => { const c = e.target.closest('[data-s]'); if (c) $('cypher').value = SAMPLES[c.dataset.s]; };
+
+  async function matrix() {
+    const [techs, overview] = await Promise.all([api('/api/v1/stats/techniques'), api('/api/v1/stats/overview')]);
+    const total = Math.max(1, overview.uniqueAttackers);
+    const byTactic = {};
+    techs.forEach((t) => (byTactic[t.tactic] = byTactic[t.tactic] || []).push(t));
+    $('matrix-body').innerHTML = Object.entries(byTactic).map(([tactic, list]) => `
+      <div class="tactic"><h5>${esc(tactic)}</h5>
+        ${list.map((t) => `<div class="tech-cell" style="${t.attackers ? '' : 'opacity:.5'}" title="${num(t.observations)} observations">
+          <div style="display:flex;justify-content:space-between;gap:6px"><b>${esc(t.id)}</b><span class="muted">${num(t.attackers)}</span></div>
+          <div>${esc(t.name)}</div>
+          <div class="bar"><i style="width:${Math.min(100, t.attackers / total * 100)}%"></i></div></div>`).join('')}
+      </div>`).join('');
+  }
+
+  $('run').onclick = async () => {
+    $('cy-meta').textContent = 'Running…';
+    try {
+      const r = await post('/api/v1/cypher', { query: $('cypher').value });
+      $('cy-meta').textContent = `${r.count} rows · ${r.tookMs} ms`;
+      if (!r.rows.length) { $('cy-result').innerHTML = '<div class="empty">No rows</div>'; return; }
+      const cols = Object.keys(r.rows[0]);
+      const cell = (v) => typeof v === 'object' && v !== null ? `<code class="small">${esc(JSON.stringify(v))}</code>` : esc(v);
+      $('cy-result').innerHTML = `<table class="table"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+        <tbody>${r.rows.map((row) => `<tr>${cols.map((c) => `<td>${cell(row[c])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    } catch (e) { $('cy-meta').textContent = ''; toast('Query failed', e.message, 'HIGH'); }
+  };
+
+  const reset = $('reset');
+  if (reset) reset.onclick = async () => {
+    if (!confirm('Permanently delete ALL sessions, correlations, alerts and import history? This cannot be undone.')) return;
+    reset.disabled = true;
+    try {
+      await post('/api/v1/admin/reset');
+      toast('All data deleted', 'The platform is empty.');
+      matrix();
+      HG.refreshStatus();
+    } catch (e) { toast('Reset failed', e.message, 'HIGH'); } finally { reset.disabled = false; }
+  };
+  matrix();
+  if (location.hash === '#matrix') setTimeout(() => $('matrix').scrollIntoView({ behavior: 'smooth' }), 300);
+})();
+</script>
+</body>
+</html>

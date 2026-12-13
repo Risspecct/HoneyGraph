@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('Dashboard')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+
+    <main class="page">
+      <div class="banner" id="banner">
+        <i data-lucide="info"></i>
+        <span class="grow" id="banner-text">Loading pipeline status…</span>
+        <button class="btn btn-sm" id="analyze-btn" hidden><i data-lucide="refresh-cw"></i>Run analysis</button>
+        <a class="btn btn-primary btn-sm" href="/app/correlations"><i data-lucide="git-merge"></i>Open Correlation Explorer</a>
+      </div>
+
+      <section class="grid cols-6" aria-label="Key figures">
+        <div class="card kpi"><span class="kpi-label">Events ingested</span><span class="kpi-value" id="k-events">–</span><span class="kpi-foot" id="k-events-foot">&nbsp;</span></div>
+        <a class="card kpi" href="/app/sessions"><span class="kpi-label">Sessions reconstructed</span><span class="kpi-value" id="k-sessions">–</span><span class="kpi-foot" id="k-sessions-foot">&nbsp;</span></a>
+        <div class="card kpi" title="Pairs nominated for comparison. A candidate is not a correlation."><span class="kpi-label">Candidate pairs</span><span class="kpi-value" id="k-candidates">–</span><span class="kpi-foot">compared, not yet findings</span></div>
+        <a class="card kpi accent" href="/app/correlations" title="Candidates whose shared behaviour is unusual among unrelated pairs"><span class="kpi-label">Correlated session pairs</span><span class="kpi-value" id="k-correlated">–</span><span class="kpi-foot" id="k-correlated-foot">&nbsp;</span></a>
+        <a class="card kpi copper" href="/app/alerts"><span class="kpi-label">Active alerts</span><span class="kpi-value" id="k-alerts">–</span><span class="kpi-foot" id="k-alerts-foot">&nbsp;</span></a>
+        <a class="card kpi" href="/app/sensors"><span class="kpi-label">Online sensors</span><span class="kpi-value" id="k-sensors">–</span><span class="kpi-foot" id="k-sensors-foot">&nbsp;</span></a>
+      </section>
+
+      <section class="grid cols-2-1">
+        <div class="card">
+          <div class="card-head">
+            <div><h3>Attack activity over time</h3><span class="sub" id="activity-sub">Reconstructed sessions vs. behavioural correlation pairs</span></div>
+            <div class="tabs" id="range-tabs" role="tablist" aria-label="Time range">
+              <button class="tab" data-h="24">24h</button>
+              <button class="tab" data-h="168">7d</button>
+              <button class="tab active" data-h="0">All</button>
+            </div>
+          </div>
+          <div class="card-body"><div class="chart-box"><canvas id="activity-chart" aria-label="Sessions and correlated pairs over time"></canvas></div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h3>Sensor health</h3><span class="sub">Distributed honeypot fleet</span></div><a class="small" href="/app/sensors">All sensors</a></div>
+          <div class="card-body"><div class="rows" id="sensor-health" style="max-height:270px;overflow-y:auto"></div></div>
+        </div>
+      </section>
+
+      <section class="grid cols-2-1">
+        <div class="card">
+          <div class="card-head"><div><h3>Recent correlation findings</h3><span class="sub">Strongest behavioural matches from the correlation engine</span></div><a class="small" href="/app/correlations">Investigate all →</a></div>
+          <div class="card-body flush"><div class="table-wrap"><table class="table">
+            <thead><tr><th>Session pair</th><th>Behavioural driver</th><th>Provenance</th><th>Category</th><th class="num">Score</th></tr></thead>
+            <tbody id="findings"></tbody>
+          </table></div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h3>Recent dataset processing</h3><span class="sub">Import and analysis jobs</span></div><span class="hint" id="queue"></span></div>
+          <div class="card-body"><div class="rows" id="jobs"></div></div>
+        </div>
+      </section>
+
+      <section class="grid cols-2-1">
+        <div class="card">
+          <div class="card-head"><div><h3>Attack origins</h3><span class="sub">Only sources with geolocation are mapped</span></div></div>
+          <div class="card-body flush" style="padding-top:12px"><div class="map" id="map"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h3>Live feed</h3><span class="sub" id="feed-rate">waiting for events…</span></div>
+            <button class="btn btn-sm" id="burst-btn" th:if="${simulatorEnabled}" title="Inject 40 synthetic sessions"><i data-lucide="flask-conical"></i>Synthetic wave</button></div>
+          <div class="card-body flush"><div class="feed" id="feed"></div></div>
+        </div>
+      </section>
+
+      <section class="grid cols-3">
+        <div class="card">
+          <div class="card-head"><h3>Cyber Kill Chain reach</h3><span class="hint">sessions per stage</span></div>
+          <div class="card-body"><div class="killchain" id="killchain"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Highest-risk attackers</h3><a class="small" href="/app/actors">View all</a></div>
+          <div class="card-body flush"><div class="table-wrap"><table class="table"><thead><tr><th>Attacker</th><th>Risk</th><th class="num">Sessions</th></tr></thead><tbody id="top-actors"></tbody></table></div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Top ATT&amp;CK techniques</h3><a class="small" href="/app/intel#matrix">Matrix</a></div>
+          <div class="card-body"><div class="chart-box sm"><canvas id="tech-chart"></canvas></div></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="/js/dashboard.js"></script>
+</body>
+</html>

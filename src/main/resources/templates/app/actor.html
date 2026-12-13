@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Actor Profile')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+    <main class="page" th:attr="data-ip=${ip}" id="actor-page">
+      <div class="small"><a href="/app/actors">← All threat actors</a></div>
+
+      <section class="card" style="padding:20px">
+        <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
+          <div class="gauge" id="gauge"></div>
+          <div style="flex:1;min-width:240px">
+            <div class="small muted" id="a-sub">Threat actor</div>
+            <h1 style="font-size:28px;font-family:var(--mono);margin:4px 0 8px" id="a-ip" th:text="${ip}">ip</h1>
+            <div style="display:flex;gap:6px;flex-wrap:wrap" id="a-badges"></div>
+          </div>
+          <div class="grid cols-4" style="flex:2;min-width:300px" id="a-stats"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3><i data-lucide="chevrons-right"></i>Kill chain progression</h3><span class="hint">stages reached across this actor's sessions</span></div>
+        <div class="card-body"><div class="stepper" id="stepper"></div></div>
+      </section>
+
+      <section class="grid cols-2-1">
+        <div class="card">
+          <div class="card-head"><h3><i data-lucide="waypoints"></i>Relationship graph</h3>
+            <a class="btn btn-sm" id="open-graph" href="#"><i data-lucide="maximize-2"></i>Open in explorer</a></div>
+          <div class="card-body"><div class="session-graph" style="height:420px"><div id="ego" class="cy"></div></div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3><i data-lucide="gauge"></i>Risk factors</h3></div>
+          <div class="card-body" id="factors"></div>
+          <div class="card-head" style="padding-top:0"><h3><i data-lucide="users"></i>Similar attackers</h3><span class="hint">shared infrastructure</span></div>
+          <div class="card-body flush"><div class="list" id="similar"></div></div>
+        </div>
+      </section>
+
+      <section class="grid cols-3">
+        <div class="card">
+          <div class="card-head"><h3><i data-lucide="swords"></i>Techniques (TTPs)</h3></div>
+          <div class="card-body flush"><div class="list" id="ttps"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3><i data-lucide="bug"></i>Payloads delivered</h3></div>
+          <div class="card-body flush"><div class="list" id="malware"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3><i data-lucide="key-round"></i>Credentials tried</h3></div>
+          <div class="card-body flush"><div class="list" id="creds"></div></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3><i data-lucide="route"></i>Recent sessions</h3><a class="small" id="all-sessions" href="/app/sessions">Open in attack browser</a></div>
+        <div class="card-body flush"><div class="table-wrap"><table class="table">
+          <thead><tr><th>Time</th><th>Honeypot</th><th>Service</th><th>Logins</th><th>Stages</th><th>Severity</th></tr></thead>
+          <tbody id="sessions"></tbody></table></div></div>
+      </section>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
+<script src="/js/graph-style.js"></script>
+<script>
+(function () {
+  const { api, num, esc, timeAgo, dateTime, flag, riskColor, sevBadge, ipLink, STAGES } = HG;
+  const ip = document.getElementById('actor-page').dataset.ip;
+  const $ = (id) => document.getElementById(id);
+
+  function gauge(score) {
+    const r = 52, c = 2 * Math.PI * r, off = c * (1 - score / 100);
+    $('gauge').innerHTML = `
+      <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--surface-3)" stroke-width="10"/>
+        <circle cx="60" cy="60" r="${r}" fill="none" stroke="${riskColor(score)}" stroke-width="10" stroke-linecap="round"
+          stroke-dasharray="${c}" stroke-dashoffset="${off}"/>
+      </svg>
+      <div class="val"><div><b style="color:${riskColor(score)}">${score}</b><span>risk score</span></div></div>`;
+  }
+
+  async function load() {
+    let p;
+    try { p = await api('/api/v1/actors/' + encodeURIComponent(ip)); }
+    catch (e) { document.querySelector('.page').innerHTML = '<div class="card empty">This attacker is not in the graph.</div>'; return; }
+    gauge(p.risk);
+    $('a-sub').innerHTML = `${flag(p.countryCode)} ${esc(p.country)}${p.props.city ? ', ' + esc(p.props.city) : ''} · ${esc(p.asn || '')} ${esc(p.asnOrg || '')}`;
+    $('a-badges').innerHTML = [
+      sevBadge(p.level),
+      p.community ? `<a class="badge" href="/app/graph?community=${p.community}" style="background:var(--accent-soft);color:var(--text)">Campaign C-${String(p.community).padStart(2, '0')}</a>` : '',
+      p.props.client ? `<span class="badge">${esc(p.props.client)}</span>` : '',
+      `<span class="badge">first seen ${dateTime(p.firstSeen)}</span>`,
+      `<span class="badge">last seen ${timeAgo(p.lastSeen)}</span>`
+    ].join('');
+    $('a-stats').innerHTML = [
+      ['Sessions', p.sessions], ['Sensors hit', p.honeypots], ['Payloads', p.malware], ['Techniques', p.techniques]
+    ].map(([k, v]) => `<div class="card kpi" style="box-shadow:none;background:var(--surface-2)"><div class="kpi-label">${k}</div><div class="kpi-value">${num(v)}</div></div>`).join('');
+
+    $('stepper').innerHTML = STAGES.map(([k, label], i) =>
+      `<div class="step ${p.killChain.includes(k) ? 'on' : ''}"><span class="n">${i + 1}</span>${label}</div>`).join('');
+
+    const maxF = { activity: 20, spread: 15, tactics: 26, payloads: 20, credentials: 10, recency: 5 };
+    $('factors').innerHTML = Object.entries(p.riskFactors).map(([k, v]) => `
+      <div class="factor"><span style="text-transform:capitalize">${k}</span><span class="fb"><i style="width:${v / (maxF[k] || 20) * 100}%"></i></span><b class="num">${v}</b></div>`).join('');
+
+    $('similar').innerHTML = p.similar.map((s) => `
+      <div class="list-item">
+        <div style="min-width:0;flex:1">${ipLink(s.ip)}<div class="small muted truncate">${s.shared.map(esc).join(', ') || 'shared behaviour'}</div></div>
+        <span class="badge" title="weighted Jaccard similarity">${Math.round(s.score * 100)}%</span>
+      </div>`).join('') || '<div class="empty small">No closely related attackers</div>';
+
+    $('ttps').innerHTML = p.techniqueList.map((t) => `
+      <div class="list-item"><span class="tag">${esc(t.id)}</span><div style="flex:1;min-width:0"><div class="truncate">${esc(t.name)}</div><div class="small muted">${esc(t.tactic)}</div></div>${sevBadge(t.severity)}</div>`).join('');
+    $('malware').innerHTML = p.malwareList.map((m) => `
+      <div class="list-item"><div style="flex:1;min-width:0"><a href="/app/graph?focus=${encodeURIComponent('MALWARE:' + m.sha256)}" style="font-weight:600">${esc(m.filename)}</a>
+        <div class="small muted mono truncate">${esc(m.sha256)}</div></div><span class="badge">${esc(m.family)}</span></div>`).join('')
+      || '<div class="empty small">No payloads delivered</div>';
+    $('creds').innerHTML = p.credentialList.map((c) => `
+      <div class="list-item"><code style="flex:1" class="truncate">${esc(c.credential)}</code><span class="muted small">${c.count}×</span></div>`).join('')
+      || '<div class="empty small">No login attempts</div>';
+
+    $("sessions").innerHTML = p.recentSessions.slice(0, 15).map((s) => `
+      <tr class="clickable" onclick="location.href='/app/sessions?id=${s.id}'">
+        <td class="nowrap">${dateTime(s.timestamp)}</td><td>${esc(s.honeypotId)}</td><td>${esc(s.service)}</td>
+        <td>${s.loginAttempts}${s.loginSuccess ? ' <b style="color:var(--danger)">✓</b>' : ''}</td>
+        <td><span class="small muted">${s.stages.length} / 7</span></td><td>${sevBadge(s.severity)}</td>
+      </tr>`).join('');
+    $('all-sessions').href = '/app/sessions?ip=' + encodeURIComponent(ip);
+    $('open-graph').href = '/app/graph?focus=' + encodeURIComponent('IP:' + ip);
+
+    const view = await api('/api/v1/graph/ego?depth=1&limit=120&id=' + encodeURIComponent('IP:' + ip));
+    const cy = cytoscape({ container: $('ego'), elements: HGGraph.toElements(view), style: HGGraph.style({ edgeLabels: false }), wheelSensitivity: 0.25 });
+    cy.layout({ name: 'concentric', concentric: (n) => n.id() === 'IP:' + ip ? 10 : 1, levelWidth: () => 1, padding: 24, minNodeSpacing: 18 }).run();
+    HGGraph.bindHighlight(cy);
+    cy.on('dbltap', 'node', (e) => { location.href = '/app/graph?focus=' + encodeURIComponent(e.target.id()); });
+    HG.icons();
+  }
+  load();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Alerts')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+    <main class="page">
+      <div class="page-head">
+        <p>Detection rules over each session, its graph neighbourhood and the behavioural correlation results.</p>
+        <div class="head-actions">
+          <button class="chip" id="open-chip" aria-pressed="false">Unacknowledged only</button>
+        </div>
+      </div>
+
+      <section class="grid cols-4" id="rule-cards"></section>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="toolbar" id="sev-chips">
+            <span class="chip active" data-sev="">All</span>
+            <span class="chip" data-sev="CRITICAL">Critical</span><span class="chip" data-sev="HIGH">High</span>
+            <span class="chip" data-sev="MEDIUM">Medium</span><span class="chip" data-sev="LOW">Low</span>
+          </div>
+          <span class="hint" id="count">–</span>
+        </div>
+        <div class="card-body flush"><div id="alerts"></div></div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+(function () {
+  const { api, post, num, esc, timeAgo, dateTime, sevBadge, entityLink, sessionLink, on } = HG;
+  const $ = (id) => document.getElementById(id);
+  const RULES = {
+    COMPROMISE: { icon: 'shield-alert', name: 'Sensor compromise', desc: 'Successful login followed by a payload download' },
+    MALWARE_CAMPAIGN: { icon: 'boxes', name: 'Malware campaign', desc: 'Same sample deployed by 3+ distinct attackers' },
+    MULTI_SENSOR: { icon: 'radar', name: 'Cross-sensor activity', desc: 'One IP hitting 3+ honeypots' },
+    PERSISTENCE: { icon: 'anchor', name: 'Persistence', desc: 'SSH keys or cron jobs planted' },
+    NEW_MALWARE: { icon: 'bug', name: 'New malware', desc: 'First sighting of a payload hash' },
+    BRUTE_FORCE: { icon: 'key-round', name: 'Brute-force burst', desc: '25+ login attempts in one session' },
+    BEHAVIOURAL_CORRELATION: { icon: 'git-merge', name: 'Correlated activity', desc: 'A behaviour group spanning several source IPs' }
+  };
+  let openOnly = false;
+  let sev = '', rule = '';
+
+  async function load() {
+    const q = new URLSearchParams({ limit: 300 });
+    if (sev) q.set('severity', sev);
+    if (rule) q.set('rule', rule);
+    if (openOnly) q.set('openOnly', 'true');
+    const [list, all] = await Promise.all([api('/api/v1/alerts?' + q), api('/api/v1/alerts?limit=2000')]);
+    $('count').textContent = `${num(list.length)} alerts`;
+    const counts = {};
+    all.forEach((a) => { counts[a.rule] = (counts[a.rule] || 0) + 1; });
+    $('rule-cards').innerHTML = ['BEHAVIOURAL_CORRELATION', 'COMPROMISE', 'MALWARE_CAMPAIGN', 'MULTI_SENSOR'].map((k) => [k, RULES[k]]).map(([k, r]) => `
+      <button class="card kpi ${rule === k ? 'accent' : ''}" data-rule="${k}" style="cursor:pointer;${rule === k ? 'border-color:var(--accent-container)' : ''}">
+        <span class="kpi-label"><span class="kpi-icon"><i data-lucide="${r.icon}"></i></span>${r.name}</span>
+        <span class="kpi-value">${num(counts[k] || 0)}</span><span class="kpi-foot">${r.desc}</span>
+      </button>`).join('');
+    $('rule-cards').querySelectorAll('[data-rule]').forEach((b) => b.onclick = () => { rule = rule === b.dataset.rule ? '' : b.dataset.rule; load(); });
+
+    $('alerts').innerHTML = list.map((a) => {
+      const r = RULES[a.rule] || { icon: 'siren' };
+      return `
+      <div class="alert-item ${a.acknowledged ? 'acked' : ''}">
+        <span class="alert-icon sev-${a.severity}"><i data-lucide="${r.icon}"></i></span>
+        <div style="min-width:0">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="alert-title">${esc(a.title)}</span>${sevBadge(a.severity)}<span class="tag" title="Triggering rule">${esc(a.rule)}</span>${a.provenance === 'SYNTHETIC' ? '<span class="badge badge-copper">Synthetic</span>' : ''}</div>
+          <div class="alert-desc">${esc(a.description)}</div>
+          <div class="alert-ents">${a.entities.map(entityLink).join('')}</div>
+          <details><summary>Evidence and affected sessions</summary>
+            <ul style="margin:6px 0;padding-left:16px">${(a.evidence || []).map((x) => `<li class="break">${esc(x)}</li>`).join('') || '<li class="muted">No further evidence recorded</li>'}</ul>
+            <div class="alert-ents">${(a.sessions || []).map(sessionLink).join(' ')}</div>
+          </details>
+        </div>
+        <div style="text-align:right;display:grid;gap:6px;justify-items:end">
+          <span class="small muted nowrap" title="${dateTime(a.timestamp)}">${timeAgo(a.timestamp)}</span>
+          ${a.acknowledged ? `<span class="small muted">acknowledged by ${esc(a.acknowledgedBy || 'unknown')}<br>${dateTime(a.acknowledgedAt)}</span>` : `<button class="btn btn-sm" data-ack="${a.id}"><i data-lucide="check"></i>Acknowledge</button>`}
+        </div>
+      </div>`;
+    }).join('') || '<div class="empty"><i data-lucide="bell-off"></i><div>No alerts here.</div></div>';
+    HG.icons();
+    $('alerts').querySelectorAll('[data-ack]').forEach((b) => b.onclick = async () => { await post(`/api/v1/alerts/${b.dataset.ack}/ack`); load(); });
+  }
+
+  $('sev-chips').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-sev]'); if (!c) return;
+    sev = c.dataset.sev;
+    $('sev-chips').querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === c));
+    load();
+  });
+  $('open-chip').onclick = () => { openOnly = !openOnly; $('open-chip').classList.toggle('active', openOnly); $('open-chip').setAttribute('aria-pressed', openOnly); load(); };
+  on('alert', () => { clearTimeout(window.__al); window.__al = setTimeout(load, 800); });
+  load();
+})();
+</script>
+</body>
+</html>

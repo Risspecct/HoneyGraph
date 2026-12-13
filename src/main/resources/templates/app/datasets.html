@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Dataset Imports')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+    <main class="page">
+      <div class="page-head"><p>Upload Cowrie JSON Lines logs (optionally gzip compressed). Files are processed in the background one event at a time. Importing the same data again never creates duplicate sessions.</p></div>
+
+      <section class="grid cols-2-1">
+        <label class="dropzone" id="drop" for="file">
+          <i data-lucide="upload-cloud"></i>
+          <b>Drop a .jsonl / .json / .gz file here, or click to choose</b>
+          <span class="small muted">One Cowrie event per line, with session, eventid and ts or timestamp. Passwords are replaced by fingerprints during parsing.</span>
+          <input type="file" id="file" accept=".json,.jsonl,.log,.gz" class="sr-only">
+          <div id="upload-state" style="width:min(420px,100%)" hidden><div class="progress"><i id="upload-bar" style="width:0"></i></div><span class="small muted" id="upload-text"></span></div>
+        </label>
+        <div class="card">
+          <div class="card-head"><h3>Data provenance</h3></div>
+          <div class="card-body" style="display:grid;gap:8px">
+            <div><span class="badge badge-ok">Imported</span> <span class="small muted">real logs uploaded here</span></div>
+            <div><span class="badge badge-ok">Sensor</span> <span class="small muted">pushed through the ingestion API</span></div>
+            <div><span class="badge badge-copper">Synthetic</span> <span class="small muted">simulator output, correlated separately and excluded from IOC exports</span></div>
+            <div class="small muted" id="provenance-counts"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3>Import history</h3><span class="hint" id="count"></span></div>
+        <div class="card-body flush"><div class="table-wrap"><table class="table">
+          <thead><tr><th>Dataset</th><th>Status</th><th class="num">Events</th><th class="num">Sessions</th><th class="num">New</th><th class="num">Bad / skipped</th><th class="num">Candidate pairs</th><th class="num">Correlations</th><th>Uploaded</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table></div></div>
+      </section>
+      <p class="small muted">Candidate pairs and correlations are the totals over all real data after that import, not only the pairs added by the file.</p>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h3>Validation against earlier research</h3><span class="sub" id="validation-note">Loading…</span></div>
+        </div>
+        <div class="card-body flush"><div class="table-wrap"><table class="table">
+          <thead><tr><th>Metric (latest analysis of real data)</th><th class="num">Reference</th><th class="num">Observed</th><th class="num">Difference</th></tr></thead>
+          <tbody id="validation"></tbody>
+        </table></div></div>
+      </section>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script src="/js/jobs.js"></script>
+<script>
+(function () {
+  const { api, num, esc, dateTime, bytes, toast, on, debounce, refreshStatus } = HG;
+  const $ = (id) => document.getElementById(id);
+
+  async function load() {
+    const [list, overview] = await Promise.all([api('/api/v1/datasets'), api('/api/v1/stats/overview')]);
+    const c = overview.correlation;
+    $('provenance-counts').textContent = `Stored now: ${num(c.realSessions)} real and ${num(c.syntheticSessions)} synthetic sessions.`;
+    $('count').textContent = `${num(list.length)} imports`;
+    $('history').innerHTML = list.map((d) => {
+      const j = d.job || {};
+      return `<tr class="clickable" data-job="${esc(j.id || '')}">
+        <td><b>${esc(d.fileName)}</b><div class="small muted">${bytes(d.sizeBytes)} · ${esc(d.uploadedBy)}</div></td>
+        <td>${HGJobs.badge(j)}${j.status === 'RUNNING' ? HGJobs.bar(j) : ''}${j.failure ? `<div class="small" style="color:var(--danger);max-width:240px">${esc(j.failure)}</div>` : ''}</td>
+        <td class="num">${num(j.events)}</td><td class="num">${num(j.sessions)}</td><td class="num">${num(j.newSessions)}</td>
+        <td class="num">${num(j.malformedRecords)} / ${num(j.skippedRecords)}</td>
+        <td class="num">${num(j.candidatePairs)}</td><td class="num">${num(j.correlations)}</td>
+        <td class="nowrap small">${dateTime(d.uploadedAt)}</td></tr>`;
+    }).join('') || '<tr><td colspan="9" class="empty">Nothing imported yet</td></tr>';
+    $('history').querySelectorAll('[data-job]').forEach((r) => r.addEventListener('click', () => { location.href = '/app/jobs#' + r.dataset.job; }));
+    return list.some((d) => d.job && (d.job.status === 'RUNNING' || d.job.status === 'QUEUED'));
+  }
+
+  async function loadValidation() {
+    const v = await api('/api/v1/correlations/validation');
+    $('validation-note').textContent = !v.analysed ? 'No analysis of real data yet. Reference values are shown for comparison only.'
+      : v.comparableDataset ? 'The session count is close to the research dataset, so differences below are meaningful and worth investigating.'
+        : 'This data set differs in size from the research dataset, so these differences do not validate or invalidate the pipeline.';
+    const f = (x) => x === null || x === undefined ? '–' : Number.isInteger(x) ? num(x) : x.toFixed(3);
+    $('validation').innerHTML = v.rows.map((r) => `<tr><td>${esc(r.metric)}</td><td class="num">${f(r.reference)}</td><td class="num">${f(r.observed)}</td><td class="num">${f(r.difference)}</td></tr>`).join('');
+  }
+
+  function upload(file) {
+    if (!file) return;
+    const form = new FormData();
+    form.append('file', file);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/v1/datasets/import');
+    const token = document.querySelector('meta[name="_csrf"]')?.content;
+    if (token) xhr.setRequestHeader(document.querySelector('meta[name="_csrf_header"]').content, token);
+    $('upload-state').hidden = false;
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      $('upload-bar').style.width = (100 * e.loaded / e.total) + '%';
+      $('upload-text').textContent = `Uploading ${bytes(e.loaded)} of ${bytes(e.total)}`;
+    };
+    xhr.onload = () => {
+      $('upload-state').hidden = true;
+      $('file').value = '';
+      if (xhr.status === 202) { toast('Upload received', 'Processing has started in the background.'); poll(); return; }
+      let message = 'HTTP ' + xhr.status;
+      try { message = JSON.parse(xhr.responseText).detail || message; } catch (e) { /* not JSON */ }
+      toast('Import rejected', message, 'HIGH');
+    };
+    xhr.onerror = () => { $('upload-state').hidden = true; toast('Upload failed', 'The connection was interrupted. Try again.', 'HIGH'); };
+    xhr.send(form);
+  }
+
+  let timer;
+  async function poll() {
+    clearTimeout(timer);
+    let running = false;
+    try { running = await load(); } catch (e) { toast('Could not refresh', e.message, 'MEDIUM'); }
+    if (running) timer = setTimeout(poll, 1000);
+    else { loadValidation(); refreshStatus(); }
+  }
+
+  const drop = $('drop');
+  $('file').addEventListener('change', (e) => upload(e.target.files[0]));
+  ['dragenter', 'dragover'].forEach((n) => drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((n) => drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => upload(e.dataTransfer.files[0]));
+  on('job', debounce(poll, 300));
+  poll();
+})();
+</script>
+</body>
+</html>

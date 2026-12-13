@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Entity Graph')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+
+    <main class="page">
+      <div class="page-head">
+        <p>Entities (IPs, honeypots, credentials, files, URLs, techniques, countries, ASNs, services) and the actions that connect them. Behavioural session-to-session correlations are in the <a href="/app/correlations">Correlation Explorer</a>.</p>
+        <div class="head-actions">
+          <button class="btn" id="live-grow" title="Add attackers to the canvas as they arrive"><i data-lucide="radio"></i><span>Live growth: off</span></button>
+          <div class="btn-group" style="display:flex;gap:6px">
+            <a class="btn" id="export-gexf" href="/api/v1/graph/export?format=gexf"><i data-lucide="download"></i>GEXF</a>
+            <a class="btn" id="export-json" href="/api/v1/graph/export?format=json"><i data-lucide="braces"></i>JSON</a>
+            <button class="btn" id="export-png"><i data-lucide="image"></i>PNG</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="explorer">
+        <!-- filters -->
+        <aside class="panel" aria-label="Graph filters">
+          <div class="panel-section">
+            <h4>Entity types</h4>
+            <div class="type-toggles" id="type-toggles"></div>
+          </div>
+          <div class="panel-section">
+            <h4>Scope</h4>
+            <label class="label" for="f-limit">Attackers shown: <span id="f-limit-val">30</span></label>
+            <input type="range" id="f-limit" min="10" max="300" step="10" value="30" style="width:100%;accent-color:var(--accent)">
+            <div style="height:10px"></div>
+            <label class="label" for="f-honeypot">Honeypot</label>
+            <select class="select" id="f-honeypot"><option value="">All sensors</option></select>
+            <div style="height:10px"></div>
+            <label class="label" for="f-since">Active within</label>
+            <select class="select" id="f-since">
+              <option value="0">All time</option><option value="1">Last hour</option>
+              <option value="6">Last 6 hours</option><option value="24">Last 24 hours</option>
+            </select>
+            <div style="height:10px"></div>
+            <label class="label" for="f-risk">Minimum risk: <span id="f-risk-val">0</span></label>
+            <input type="range" id="f-risk" min="0" max="90" step="5" value="0" style="width:100%;accent-color:var(--accent)">
+            <div style="height:10px"></div>
+            <label class="label" for="f-community">Campaign / community</label>
+            <select class="select" id="f-community"><option value="">All</option></select>
+          </div>
+          <div class="panel-section">
+            <h4>Appearance</h4>
+            <label class="label" for="f-layout">Layout</label>
+            <select class="select" id="f-layout">
+              <option value="cose">Force-directed</option>
+              <option value="concentric">Concentric (PageRank)</option>
+              <option value="breadthfirst">Hierarchy</option>
+              <option value="circle">Circle</option>
+            </select>
+            <div style="height:10px"></div>
+            <label class="label" for="f-size">Node size by</label>
+            <select class="select" id="f-size">
+              <option value="pageRank">PageRank centrality</option>
+              <option value="hits">Observations</option>
+              <option value="degree">Connections</option>
+            </select>
+            <div style="height:10px"></div>
+            <label class="type-toggle" style="padding:6px 0"><input type="checkbox" id="f-labels" checked> Show labels</label>
+            <label class="type-toggle" style="padding:6px 0"><input type="checkbox" id="f-community-color"> Color by community</label>
+          </div>
+          <div class="panel-section" style="display:flex;gap:8px">
+            <button class="btn btn-primary" id="apply" style="flex:1"><i data-lucide="refresh-cw"></i>Apply</button>
+            <button class="btn" id="reset">Reset</button>
+          </div>
+          <div class="panel-section">
+            <h4>Hidden-link finder</h4>
+            <p class="small muted" style="margin-bottom:8px">Find the shortest chain of shared entities between two indicators.</p>
+            <input class="input" id="path-from" placeholder="From (IP, hash, URL…)" style="margin-bottom:6px">
+            <input class="input" id="path-to" placeholder="To (IP, hash, URL…)" style="margin-bottom:8px">
+            <button class="btn" id="path-btn" style="width:100%"><i data-lucide="route"></i>Trace connection</button>
+          </div>
+        </aside>
+
+        <!-- canvas -->
+        <section class="canvas-wrap" aria-label="Attack graph canvas">
+          <div class="canvas-toolbar">
+            <button class="btn btn-sm btn-icon" id="zoom-in" aria-label="Zoom in"><i data-lucide="plus"></i></button>
+            <button class="btn btn-sm btn-icon" id="zoom-out" aria-label="Zoom out"><i data-lucide="minus"></i></button>
+            <button class="btn btn-sm" id="fit"><i data-lucide="maximize"></i>Fit</button>
+            <button class="btn btn-sm" id="relayout"><i data-lucide="shuffle"></i>Re-layout</button>
+            <input class="input" id="find" placeholder="Highlight in view…" style="height:30px;width:200px;background:var(--bg-elev)">
+          </div>
+          <div id="cy"></div>
+          <div class="canvas-loading" id="loading"><div class="spinner"></div></div>
+          <div class="canvas-stats" id="canvas-stats">–</div>
+          <div class="legend" id="legend"></div>
+        </section>
+
+        <!-- inspector -->
+        <aside class="panel inspector" id="inspector" aria-label="Node inspector">
+          <div class="empty" style="padding-top:60px">
+            <i data-lucide="mouse-pointer-click"></i>
+            <div style="font-weight:700;color:var(--text)">Select a node</div>
+            <div class="small">Its properties, centrality, community and connections appear here.</div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
+<script src="/js/graph-style.js"></script>
+<script src="/js/graph.js"></script>
+</body>
+</html>

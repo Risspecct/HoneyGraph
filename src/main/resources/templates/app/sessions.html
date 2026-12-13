@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Session Browser')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+    <main class="page">
+      <div class="page-head">
+        <p>Every reconstructed session with its behavioural features, timeline and correlation findings.</p>
+        <div class="toolbar">
+          <input class="input" id="f-q" type="search" placeholder="ID, IP, HASSH, SHA-256, URL…" style="min-width:230px">
+          <select class="select" id="f-scope" aria-label="Data"><option value="REAL">Real data</option><option value="SYNTHETIC">Synthetic data</option></select>
+          <select class="select" id="f-hp" aria-label="Honeypot"><option value="">All honeypots</option></select>
+          <select class="select" id="f-login" aria-label="Login outcome"><option value="">Any login outcome</option><option value="true">Successful login</option><option value="false">No successful login</option></select>
+          <button class="chip" id="f-commands" aria-pressed="false">With commands</button>
+          <button class="chip" id="f-files" aria-pressed="false">With files / URLs</button>
+          <button class="chip" id="f-correlated" aria-pressed="false">Correlated only</button>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="card">
+          <div class="card-head"><h3>Sessions</h3><span class="hint" id="s-count">–</span></div>
+          <div class="card-body flush">
+            <div class="session-list" id="list"></div>
+            <div class="pager"><span id="range">–</span><button class="btn btn-sm" id="prev">Previous</button><button class="btn btn-sm" id="next">Next</button></div>
+          </div>
+        </div>
+
+        <div class="grid" id="detail">
+          <div class="card"><div class="empty" style="padding:80px 20px"><i data-lucide="terminal-square"></i><div>Select a session to inspect it.</div></div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
+<script src="/js/graph-style.js"></script>
+<script src="/js/sessions.js"></script>
+</body>
+</html>

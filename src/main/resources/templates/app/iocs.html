@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Indicators of Compromise')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+    <main class="page">
+      <div class="page-head">
+        <p>Source IPs, hashes of files the honeypots captured and download URLs, with where each was observed. File hashes are never derived from URLs.</p>
+        <div class="head-actions">
+          <a class="btn" id="export-csv" href="/api/v1/iocs/csv"><i data-lucide="download"></i>Export CSV</a>
+          <a class="btn btn-primary" id="export-stix" href="/api/v1/iocs/stix?minRisk=0"><i data-lucide="share-2"></i>Export STIX 2.1</a>
+        </div>
+      </div>
+      <div class="toolbar">
+        <input class="input" id="f-q" type="search" placeholder="Filter by value…" style="min-width:240px">
+        <select class="select" id="f-type" aria-label="Type"><option value="">All types</option><option value="ipv4">IPv4</option><option value="sha256">SHA-256</option><option value="url">URL</option></select>
+        <label class="small muted">Min IP risk <b class="amber" id="f-risk-val">0</b> <input type="range" id="f-risk" min="0" max="90" step="5" value="0" style="vertical-align:middle"></label>
+        <button class="chip" id="f-synthetic" aria-pressed="false" title="Synthetic indicators must never reach a block list">Include synthetic</button>
+      </div>
+      <div class="banner warn" id="synthetic-warning" hidden><span class="grow">Synthetic indicators are included. They do not describe real activity: do not block or share them as real.</span></div>
+      <section class="card">
+        <div class="card-head"><h3>Indicators</h3><span class="hint" id="count">–</span></div>
+        <div class="card-body flush">
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th>Type</th><th>Value</th><th>Context</th><th class="num">Risk</th><th>First seen</th><th>Last seen</th><th>Provenance</th><th>Sessions</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table></div>
+          <div class="pager"><span id="range"></span><button class="btn btn-sm" id="prev">Previous</button><button class="btn btn-sm" id="next">Next</button></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+(function () {
+  const { api, num, esc, dateTime, riskCell, sessionLink, debounce } = HG;
+  const $ = (id) => document.getElementById(id);
+  const PAGE = 100;
+  let offset = 0;
+  const synthetic = () => $('f-synthetic').classList.contains('active');
+
+  async function load() {
+    const q = new URLSearchParams({ limit: PAGE, offset, minRisk: $('f-risk').value, includeSynthetic: synthetic() });
+    if ($('f-q').value.trim()) q.set('q', $('f-q').value.trim());
+    if ($('f-type').value) q.set('type', $('f-type').value);
+    $('export-csv').href = `/api/v1/iocs/csv?minRisk=${$('f-risk').value}&includeSynthetic=${synthetic()}`;
+    $('export-stix').href = `/api/v1/iocs/stix?minRisk=${$('f-risk').value}&includeSynthetic=${synthetic()}`;
+    $('synthetic-warning').hidden = !synthetic();
+    let page;
+    try { page = await api('/api/v1/iocs?' + q); }
+    catch (e) { $('rows').innerHTML = `<tr><td colspan="8" class="empty">${esc(e.message)}</td></tr>`; return; }
+    $('count').textContent = `${num(page.total)} indicators`;
+    $('range').textContent = page.total ? `${num(offset + 1)}–${num(offset + page.items.length)} of ${num(page.total)}` : '';
+    $('prev').disabled = offset === 0;
+    $('next').disabled = offset + PAGE >= page.total;
+    $('rows').innerHTML = page.items.map((i) => `<tr>
+      <td><span class="tag">${esc(i.type)}</span></td>
+      <td class="mono break" style="max-width:340px"><a href="/app/graph?focus=${encodeURIComponent(i.entity)}" style="color:var(--text)">${esc(i.value)}</a></td>
+      <td class="small">${esc(i.context)}</td>
+      <td class="num">${i.risk === null ? '–' : riskCell(i.risk)}</td>
+      <td class="small nowrap">${dateTime(i.firstSeen)}</td>
+      <td class="small nowrap">${dateTime(i.lastSeen)}</td>
+      <td><span class="badge ${i.provenance === 'real' ? 'badge-ok' : 'badge-copper'}">${esc(i.provenance)}</span></td>
+      <td class="small">${num(i.sessionCount)}<div>${i.sessions.slice(0, 2).map(sessionLink).join(' ')}</div></td>
+    </tr>`).join('') || `<tr><td colspan="8" class="empty">No indicators${synthetic() ? '' : ' from real data'}.</td></tr>`;
+  }
+
+  const reload = () => { offset = 0; load(); };
+  $('f-q').addEventListener('input', debounce(reload, 300));
+  $('f-type').addEventListener('change', reload);
+  $('f-risk').addEventListener('input', () => { $('f-risk-val').textContent = $('f-risk').value; });
+  $('f-risk').addEventListener('change', reload);
+  $('f-synthetic').addEventListener('click', () => {
+    $('f-synthetic').classList.toggle('active');
+    $('f-synthetic').setAttribute('aria-pressed', synthetic());
+    reload();
+  });
+  $('prev').onclick = () => { offset = Math.max(0, offset - PAGE); load(); };
+  $('next').onclick = () => { offset += PAGE; load(); };
+  load();
+})();
+</script>
+</body>
+</html>

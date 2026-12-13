@@ -1,0 +1,20 @@
+# Build artifacts
+target/
+*.class
+*.log
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+config/secrets.properties
+
+# Runtime data
+data/
+data-demo/

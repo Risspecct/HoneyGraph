@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Processing Jobs')}"></head>
+<body>
+<div class="shell">
+  <aside th:replace="~{fragments/layout :: sidebar}"></aside>
+  <div class="main">
+    <header th:replace="~{fragments/layout :: topbar}"></header>
+    <main class="page">
+      <div class="page-head">
+        <p>Imports and correlation analyses run one at a time in the background. Failed jobs keep their input and can be retried.</p>
+        <div class="head-actions">
+          <button class="btn" data-analyze="REAL"><i data-lucide="refresh-cw"></i>Analyse real data</button>
+          <button class="btn" data-analyze="SYNTHETIC" th:if="${simulatorEnabled}"><i data-lucide="flask-conical"></i>Analyse synthetic data</button>
+        </div>
+      </div>
+      <div id="jobs" style="display:grid;gap:12px"></div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script src="/js/jobs.js"></script>
+<script>
+(function () {
+  const { api, post, num, esc, dateTime, duration, toast } = HG;
+  const $ = (id) => document.getElementById(id);
+  let timer, scrolled = false;
+
+  const stat = (label, value) => value === null || value === undefined ? '' : `<div><b>${num(value)}</b><span>${label}</span></div>`;
+
+  function render(j) {
+    const took = j.startedAt ? duration((new Date(j.finishedAt || Date.now()) - new Date(j.startedAt)) / 1000) : '–';
+    const errors = Object.entries(j.errorCounts || {});
+    return `<article class="card" id="${esc(j.id)}">
+      <div class="card-head">
+        <div><h3>${j.type === 'IMPORT' ? esc(j.fileName) : 'Correlation analysis · ' + esc(j.scope.toLowerCase()) + ' data'}</h3>
+          <span class="sub mono">${esc(j.id)} · ${dateTime(j.createdAt)} · runtime ${took} · attempt ${j.attempts}</span></div>
+        <div class="head-actions">${HGJobs.badge(j)}${j.status === 'FAILED' && j.retryable ? `<button class="btn btn-sm" data-retry="${esc(j.id)}"><i data-lucide="rotate-ccw"></i>Retry</button>` : ''}</div>
+      </div>
+      <div class="card-body" style="display:grid;gap:10px">
+        ${j.status === 'RUNNING' || j.status === 'QUEUED' ? HGJobs.bar(j) : ''}
+        ${j.failure ? `<div class="banner error"><span class="grow">${esc(j.failure)}</span></div>` : ''}
+        ${(j.warnings || []).map((w) => `<div class="banner warn"><span class="grow">${esc(w)}</span></div>`).join('')}
+        <div class="stat-grid">
+          ${j.type === 'IMPORT' ? [stat('records', j.records), stat('valid events', j.events), stat('sessions', j.sessions), stat('new sessions', j.newSessions),
+            stat('updated', j.updatedSessions), stat('duplicates', j.duplicateSessions), stat('closed at end of file', j.openAtEndOfFile),
+            stat('late fragments merged', j.lateFragments), stat('malformed records', j.malformedRecords), stat('skipped records', j.skippedRecords),
+            stat('without source IP', j.sessionsWithoutSourceIp), stat('events over limit', j.truncatedEvents)].join('') : ''}
+          ${stat('candidate pairs', j.candidatePairs)}${stat('correlations', j.correlations)}
+        </div>
+        ${errors.length ? `<details><summary class="amber">Record errors (${errors.length} kinds)</summary>
+          <div class="table-wrap"><table class="table"><thead><tr><th>Reason</th><th class="num">Records</th></tr></thead><tbody>
+          ${errors.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${num(v)}</td></tr>`).join('')}</tbody></table></div>
+          <div class="trace" style="margin-top:7px">${j.errorSamples.map((e) => `line ${e.line}: ${esc(e.kind)} - ${esc(e.reason)}`).join('\n')}</div></details>` : ''}
+      </div>
+    </article>`;
+  }
+
+  async function load() {
+    clearTimeout(timer);
+    let jobs;
+    try { jobs = await api('/api/v1/jobs'); }
+    catch (e) { $('jobs').innerHTML = `<div class="card"><div class="empty"><strong>Could not load jobs</strong>${esc(e.message)}</div></div>`; return; }
+    const open = new Set([...document.querySelectorAll('#jobs article details[open]')].map((d) => d.closest('article').id));
+    $('jobs').innerHTML = jobs.map(render).join('') || '<div class="card"><div class="empty"><strong>No jobs yet</strong><a href="/app/datasets">Import a dataset</a></div></div>';
+    open.forEach((id) => { const d = document.querySelector(`#${CSS.escape(id)} details`); if (d) d.open = true; });
+    $('jobs').querySelectorAll('[data-retry]').forEach((b) => b.onclick = async () => {
+      try { await post(`/api/v1/jobs/${b.dataset.retry}/retry`); load(); } catch (e) { toast('Retry failed', e.message, 'HIGH'); }
+    });
+    HG.icons();
+    if (!scrolled && location.hash) { document.getElementById(location.hash.slice(1))?.scrollIntoView(); scrolled = true; }
+    const active = jobs.some((j) => j.status === 'RUNNING' || j.status === 'QUEUED');
+    timer = setTimeout(load, active ? 1000 : 10000);
+  }
+
+  document.querySelectorAll('[data-analyze]').forEach((b) => b.onclick = async () => {
+    try { await post('/api/v1/correlations/analyze?scope=' + b.dataset.analyze); load(); }
+    catch (e) { toast('Could not start', e.message, 'HIGH'); }
+  });
+  load();
+})();
+</script>
+</body>
+</html>
