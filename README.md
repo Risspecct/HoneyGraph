@@ -1,5 +1,7 @@
 # HoneyGraph
 
+[![CI](https://github.com/Risspecct/HoneyGraph/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Risspecct/HoneyGraph/actions/workflows/ci.yml)
+
 **Graph-based threat intelligence for distributed honeypot networks.**
 
 HoneyGraph turns honeypot telemetry into an interconnected attack graph and an investigation console. Instead of reviewing isolated log entries, analysts can explore shared infrastructure, compare session behaviour, identify unusual similarities and investigate potentially related activity across sensors.
@@ -139,6 +141,8 @@ File and Neo4j storage do not migrate into each other.
 ```
 
 On Linux/macOS use `sh ./mvnw clean test`.
+
+CI runs the Maven `clean verify` lifecycle on Java 17 for pushes to `main`, pull requests targeting `main`, and manual runs. Test reports are available as workflow artifacts. CI does not currently start Neo4j or validate the Docker image.
 
 Full instructions: [run guide](docs/RUN_GUIDE.md).
 
