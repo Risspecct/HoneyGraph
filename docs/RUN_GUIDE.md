@@ -31,7 +31,7 @@ $env:JAVA_HOME = "C:\path\to\jdk-17"
 ## 3. Open the project folder
 
 ```powershell
-cd "C:\Users\Smartgrow\Downloads\BTECH_PROJECTS\CSE_JAVA_PROJECTS\Rishik\CODE\honeygraph"
+cd "C:\path\to\HoneyGraph"
 ```
 
 ## 4. Run the project
@@ -84,7 +84,7 @@ The command does not "finish" while the server is running.
 1. Open **http://localhost:8080**.
 2. Click **Sign in**.
 3. Log in with `admin` or `analyst` and the password you set.
-4. To add a user, click **Sign up as Analyst** or **Sign up as Admin** on the sign-in page, or open **http://localhost:8080/register**.
+4. To add an analyst, click **Sign up as Analyst** on the sign-in page, or open **http://localhost:8080/register**. Admin sign-up is disabled by default.
    - Username: 3 to 32 letters, digits, `.`, `-` or `_` (not case-sensitive)
    - Password: at least 8 characters
    - An admin can do everything an analyst can, and can also delete all data.
@@ -178,7 +178,7 @@ Stop a running server before you start the JAR.
 | `HONEYGRAPH_ADMIN_PASSWORD` | random | Password for `admin` |
 | `HONEYGRAPH_ANALYST_PASSWORD` | random | Password for `analyst` |
 | `HONEYGRAPH_REGISTRATION` | `true` | Allow sign-up at `/register`. Anyone who can reach the app can use it, so set `false` before sharing |
-| `HONEYGRAPH_ADMIN_REGISTRATION` | `true` (`false` in Docker) | Allow sign-up as admin. Admins can delete all data, so set `false` before sharing |
+| `HONEYGRAPH_ADMIN_REGISTRATION` | `false` | Allow sign-up as admin only if explicitly enabled. Enable only for isolated demos; admins can delete all data. Existing accounts are unaffected. |
 | `HONEYGRAPH_SIMULATOR` | `false` | Generate synthetic demo attacks |
 | `HONEYGRAPH_DATA_DIR` | `data` | Where files are saved |
 | `HONEYGRAPH_STORAGE` | `AUTO` | `AUTO`, `NEO4J`, `FILE` or `MEMORY` |

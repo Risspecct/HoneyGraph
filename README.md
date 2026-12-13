@@ -1,7 +1,7 @@
 # HoneyGraph: Graph-Based Threat Intelligence Platform for Distributed Honeypot Networks
 
 B.Tech project · Cybersecurity · Dept. of CSE, TKR College of Engineering & Technology · **Batch D12**
-Rishik Garg (23K91A05L4) · Vasam Sandeep (23K91A05R0) · Rathnavath Devender (23K91A05K9)
+Rishik Garg · Vasam Sandeep · Rathnavath Devender
 
 Base paper: M. Rabzelj et al., *Cyberattack Graph Modeling for Visual Analytics*, IEEE Access, 2023 (DOI 10.1109/ACCESS.2023.3304640).
 
@@ -27,11 +27,11 @@ $env:HONEYGRAPH_ANALYST_PASSWORD = "choose-one"
 Open **http://localhost:8080** and sign in as `admin` or `analyst`. If you set no password, a random one is
 written to `data/initial-credentials.txt` at every start.
 
-New users can sign up at **/register** (linked from the sign-in page) as an analyst or an admin. Only roles and
-password hashes are saved, in `users.json` in the data directory. **Anyone who can reach the app can sign up, even
-as admin, and an admin can delete all data.** Before exposing the app to others, set
-`HONEYGRAPH_ADMIN_REGISTRATION=false` (analyst sign-up only) or `HONEYGRAPH_REGISTRATION=false` (no sign-up).
-Docker Compose turns admin sign-up off by default.
+New users can sign up at **/register** as analysts by default. Only roles and password hashes are saved in
+`users.json` in the data directory. Admin self-registration is disabled by default in all deployment modes.
+Before exposing the app to others, set `HONEYGRAPH_REGISTRATION=false` to disable public sign-up entirely.
+Only set `HONEYGRAPH_ADMIN_REGISTRATION=true` for an isolated demo: anyone who can reach the app could
+then create an admin account and delete all data. Changing this setting does not revoke existing accounts.
 
 The platform starts **empty**. Upload a Cowrie JSONL file (`.gz` is fine) under **Dataset Imports**, then
 open the **Correlation Explorer**. For a demo with labelled synthetic traffic also set

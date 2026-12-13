@@ -59,8 +59,8 @@ honeygraph:
     analyst-password: ${HONEYGRAPH_ANALYST_PASSWORD:}
     # anyone who can reach the app can create an account; set false to turn sign-up off
     registration: ${HONEYGRAPH_REGISTRATION:true}
-    # ...including an admin account, which can delete all data; set false to allow analyst sign-up only
-    admin-registration: ${HONEYGRAPH_ADMIN_REGISTRATION:true}
+    # Admin self-registration is unsafe on shared deployments; enable only in an isolated demo.
+    admin-registration: ${HONEYGRAPH_ADMIN_REGISTRATION:false}
   security:
     credential-pepper: ${HONEYGRAPH_CREDENTIAL_PEPPER:}
   correlation:

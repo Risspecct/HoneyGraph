@@ -48,7 +48,7 @@ public record HoneyGraphProperties(@DefaultValue Storage storage, @DefaultValue 
      */
     public record Users(@DefaultValue("") String adminPassword, @DefaultValue("") String analystPassword,
                         @DefaultValue("true") boolean registration,
-                        @DefaultValue("true") boolean adminRegistration) {
+                        @DefaultValue("false") boolean adminRegistration) {
     }
 
     /** @param credentialPepper key for password fingerprints; generated and kept in dataDir when blank */

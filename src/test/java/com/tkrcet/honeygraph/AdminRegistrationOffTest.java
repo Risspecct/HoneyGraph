@@ -17,7 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "honeygraph.storage.mode=MEMORY",
-        "honeygraph.users.admin-registration=false"})
+        "honeygraph.users.admin-password=test-admin",
+        "honeygraph.users.analyst-password=test-analyst"})
 @AutoConfigureMockMvc
 class AdminRegistrationOffTest {
 
@@ -25,7 +26,7 @@ class AdminRegistrationOffTest {
     MockMvc mvc;
 
     @Test
-    void adminCannotBeChosenEvenByAHandMadeRequest() throws Exception {
+    void adminRegistrationIsDisabledByDefaultEvenForAHandMadeRequest() throws Exception {
         mvc.perform(get("/login")).andExpect(content().string(not(containsString("Sign up as Admin"))));
         mvc.perform(get("/register").param("role", "admin"))
                 .andExpect(content().string(not(containsString("value=\"ADMIN\""))));

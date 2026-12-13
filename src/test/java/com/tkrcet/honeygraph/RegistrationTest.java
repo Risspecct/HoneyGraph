@@ -21,7 +21,9 @@ import static org.hamcrest.Matchers.containsString;
 @SpringBootTest(properties = {
         "honeygraph.storage.mode=MEMORY",
         "honeygraph.users.admin-password=test-admin",
-        "honeygraph.users.analyst-password=test-analyst"})
+        "honeygraph.users.analyst-password=test-analyst",
+        "honeygraph.users.registration=true",
+        "honeygraph.users.admin-registration=true"})
 @AutoConfigureMockMvc
 class RegistrationTest {
 
